@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<!-- saved from url=(0033)http://127.0.0.1:5500/index1.html -->
+<html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a1a2e">
+  <title>建築情報チェッカー</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #f4f3ef;
+      --surface:   #ffffff;
+      --border:    #e2e0d8;
+      --text:      #1c1c1e;
+      --muted:     #6b6b6b;
+      --accent:    #2d5be3;
+      --accent-bg: #eef1fd;
+      --warn:      #c05c00;
+      --warn-bg:   #fff4e6;
+      --ok:        #1a7a4a;
+      --ok-bg:     #eaf5ee;
+      --danger:    #b91c1c;
+      --danger-bg: #fef2f2;
+      --radius:    12px;
+      --radius-sm: 8px;
+    }
+
+    body {
+      font-family: -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0 0 60px;
+    }
+
+    /* ヘッダー */
+    .app-header {
+      background: #1a1a2e;
+      color: #fff;
+      padding: 20px 16px 16px;
+    }
+    .app-header h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+      margin-bottom: 4px;
+    }
+    .app-header p {
+      font-size: 12px;
+      opacity: 0.6;
+    }
+
+    /* 検索エリア */
+    .search-wrap {
+      background: #1a1a2e;
+      padding: 0 16px 20px;
+    }
+    .search-box {
+      display: flex;
+      gap: 8px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: var(--radius);
+      padding: 6px 6px 6px 14px;
+      align-items: center;
+    }
+    .search-box input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: #fff;
+      font-size: 15px;
+      font-family: inherit;
+    }
+    .search-box input::placeholder { color: rgba(255,255,255,0.4); font-size: 13px; }
+    .search-box button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+    .search-box button:active { opacity: 0.8; }
+    .search-box button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* サンプル住所 */
+    .sample-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 10px 16px 0;
+    }
+    .sample-row span {
+      font-size: 11px;
+      color: rgba(255,255,255,0.4);
+      padding-top: 2px;
+    }
+    .sample-btn {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.7);
+      border: none;
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .sample-btn:active { background: rgba(255,255,255,0.16); }
+
+    /* メインコンテンツ */
+    .main { padding: 16px; }
+
+    /* 初期メッセージ */
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--muted);
+    }
+    .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+    .empty-state p { font-size: 14px; line-height: 1.7; }
+
+    /* ローディング */
+    .loading { display: none; padding: 32px 16px; text-align: center; }
+    .loading.show { display: block; }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading p { font-size: 13px; color: var(--muted); }
+
+    /* エラー */
+    .error-box {
+      display: none;
+      background: var(--danger-bg);
+      border: 1px solid #fca5a5;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--danger);
+      margin-bottom: 12px;
+    }
+    .error-box.show { display: block; }
+
+    /* 結果エリア */
+    .results { display: none; }
+    .results.show { display: block; }
+
+    /* 住所確認バー */
+    .resolved-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .resolved-bar .pin { font-size: 16px; }
+    .resolved-bar .addr-text { flex: 1; }
+    .resolved-bar .addr-name { font-size: 13px; font-weight: 600; }
+    .resolved-bar .addr-coord { font-size: 11px; color: var(--muted); }
+
+    /* セクションカード */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-head .head-icon { font-size: 18px; }
+    .card-head .head-title { font-size: 14px; font-weight: 600; flex: 1; }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 20px;
+    }
+    .badge-info    { background: var(--accent-bg); color: var(--accent); }
+    .badge-ok      { background: var(--ok-bg);     color: var(--ok); }
+    .badge-warn    { background: var(--warn-bg);    color: var(--warn); }
+    .badge-danger  { background: var(--danger-bg);  color: var(--danger); }
+
+    /* 箇条書きリスト */
+    .info-list { list-style: none; }
+    .info-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .info-list li:last-child { border-bottom: none; }
+    .info-list .bullet {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+      margin-top: 5px;
+    }
+    .info-list .item-body { flex: 1; line-height: 1.5; }
+    .info-list .item-label { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .info-list .item-value { font-weight: 600; color: var(--text); }
+    .info-list .item-note  { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* 外部リンクリスト */
+    .link-list { list-style: none; }
+    .link-list li a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .link-list li:last-child a { border-bottom: none; }
+    .link-list li a:active { background: var(--bg); }
+    .link-list .link-icon { font-size: 16px; flex-shrink: 0; }
+    .link-list .link-text { flex: 1; line-height: 1.4; }
+    .link-list .link-sub  { font-size: 11px; color: var(--muted); }
+    .link-list .arrow { color: var(--muted); font-size: 14px; }
+
+    /* 注意書き */
+    .disclaimer {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.7;
+      padding: 4px 0 16px;
+    }
+  </style>
+<!-- Code injected by Five-server -->
+  </head>
+<body>
+
+<header class="app-header">
+  <h1>🏗 建築情報チェッカー</h1>
+  <p>土地の住所を入力するだけで建築に必要な情報を一括表示</p>
+</header>
+
+<div class="search-wrap">
+  <div class="search-box">
+    <input type="text" id="addressInput" placeholder="例：名古屋市中区三の丸三丁目1番2号" autocomplete="off" enterkeyhint="search">
+    <button id="searchBtn" onclick="doSearch()">調査</button>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+    <input type="number" id="siteArea" placeholder="敷地面積（㎡）任意" min="1"
+      style="flex:1;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:8px 12px;color:#fff;font-size:13px;font-family:inherit;outline:none">
+    <span style="font-size:11px;color:rgba(255,255,255,0.4);white-space:nowrap">入力で面積計算</span>
+  </div>
+  <div class="sample-row">
+    <span>例：</span>
+    <button class="sample-btn" onclick="setSample('東京都千代田区丸の内一丁目')">東京・丸の内</button>
+    <button class="sample-btn" onclick="setSample('大阪市北区梅田一丁目')">大阪・梅田</button>
+    <button class="sample-btn" onclick="setSample('名古屋市中区栄三丁目')">名古屋・栄</button>
+  </div>
+</div>
+
+<main class="main">
+  <!-- 初期表示 -->
+  <div class="empty-state" id="emptyState">
+    <div class="icon">📍</div>
+    <p>上の検索欄に調査したい土地の<br>住所を入力してください</p>
+  </div>
+
+  <!-- ローディング -->
+  <div class="loading" id="loadingEl">
+    <div class="spinner"></div>
+    <p id="loadingMsg">法規制情報を取得中...</p>
+  </div>
+
+  <!-- エラー -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- 結果 -->
+  <div class="results" id="resultsEl">
+
+    <!-- 住所確認 -->
+    <div class="resolved-bar">
+      <span class="pin">📌</span>
+      <div class="addr-text">
+        <div class="addr-name" id="resolvedName"></div>
+        <div class="addr-coord" id="resolvedCoord"></div>
+      </div>
+    </div>
+
+    <!-- ① 都市計画・用途地域 -->
+    <div class="card">
+      <div class="card-head">
+        <span class="head-icon">🗺</span>
+        <span class="head-title">都市計画・用途地域</span>
+        <span class="badge badge-info" id="badgeZoning">確認中</span>
+      </div>
+      <ul class="info-list" id="listZoning"></ul>
+    </div>
+
+    <!-- ② 建築制限 -->
+    <div class="card">
+      <div class="card-head">
+        <span class="head-icon">📐</span>
+        <span class="head-title">主な建築制限（目安）</span>
+        <span class="badge badge-info" id="badgeLimits">参考値</span>
+      </div>
+      <ul class="info-list" id="listLimits"></ul>
+    </div>
+
+    <!-- ③ 防災・ハザード -->
+    <div class="card">
+      <div class="card-head">
+        <span class="head-icon">⚠️</span>
+        <span class="head-title">防災・ハザード</span>
+        <span class="badge badge-warn" id="badgeHazard">要確認</span>
+      </div>
+      <ul class="info-list" id="listHazard"></ul>
+    </div>
+
+    <!-- ④ 敷地面積・建物規模計算 -->
+    <div class="card" id="areaCalcCard" style="display:none">
+      <div class="card-head">
+        <span class="head-icon">📏</span>
+        <span class="head-title">建物規模の概算（入力面積より）</span>
+        <span class="badge badge-ok">自動計算</span>
+      </div>
+      <ul class="info-list" id="listAreaCalc"></ul>
+    </div>
+
+    <!-- ⑤ 接道・道路・区域区分 -->
+    <div class="card" id="roadCard" style="display:none">
+      <div class="card-head">
+        <span class="head-icon">🛣️</span>
+        <span class="head-title">接道・区域区分</span>
+        <span class="badge badge-warn">要現地確認</span>
+      </div>
+      <ul class="info-list" id="listRoad"></ul>
+    </div>
+
+    <!-- ⑥ 埋蔵文化財・崖条例 -->
+    <div class="card" id="extraCard" style="display:none">
+      <div class="card-head">
+        <span class="head-icon">⚠️</span>
+        <span class="head-title">その他の重要事項</span>
+        <span class="badge badge-warn">要確認</span>
+      </div>
+      <ul class="info-list" id="listExtra"></ul>
+    </div>
+
+    <!-- ⑦ 自治体独自規制 -->
+    <div class="card" id="cityRegCard" style="display:none">
+      <div class="card-head">
+        <span class="head-icon">🏛️</span>
+        <span class="head-title">自治体独自規制</span>
+        <span class="badge badge-info">AI調査</span>
+      </div>
+      <div id="cityRegBody" style="padding:12px 14px; font-size:13px; line-height:1.8; color:var(--text)"></div>
+      <p style="font-size:11px; color:var(--muted); padding:0 14px 12px">
+        ※ この情報はAIによるWeb検索結果です。必ず自治体窓口で最終確認してください。
+      </p>
+    </div>
+
+    <!-- ⑤ 関連リンク -->
+    <div class="card">
+      <div class="card-head">
+        <span class="head-icon">🔗</span>
+        <span class="head-title">詳細確認リンク</span>
+        <span class="badge badge-info">外部サイト</span>
+      </div>
+      <ul class="link-list" id="listLinks"></ul>
+    </div>
+
+    <p class="disclaimer">
+      ※ 本アプリは国土地理院ジオコーディングAPIを使用しています。<br>
+      ※ 用途地域等の表示は参考値です。建蔽率・容積率の正確な値は自治体により異なります。<br>
+      ※ 建築確認申請・消防法・各種条例は必ず各行政窓口でご確認ください。
+    </p>
+  </div>
+</main>
+
+<script>
+// =============================================
+//  用途地域マスタデータ
+// =============================================
+const YOUTO = {
+  '第１種低層住居専用地域': { name: '第一種低層住居専用地域', bcr: '30〜60%', far: '50〜200%',   height: '10m または 12m',    note: '低層住宅専用。店舗・事務所は建てられません' },
+  '第２種低層住居専用地域': { name: '第二種低層住居専用地域', bcr: '30〜60%', far: '50〜200%',   height: '10m または 12m',    note: '小規模店舗（150㎡以下）は可' },
+  '第１種中高層住居専用地域': { name: '第一種中高層住居専用地域', bcr: '30〜60%', far: '100〜500%', height: '絶対高さ制限なし', note: '中高層マンション可。大規模店舗は不可' },
+  '第２種中高層住居専用地域': { name: '第二種中高層住居専用地域', bcr: '30〜60%', far: '100〜500%', height: '絶対高さ制限なし', note: '1500㎡以下の店舗可' },
+  '第１種住居地域':   { name: '第一種住居地域',   bcr: '50〜80%', far: '100〜500%', height: '絶対高さ制限なし', note: '3000㎡以下の店舗・事務所可' },
+  '第２種住居地域':   { name: '第二種住居地域',   bcr: '50〜80%', far: '100〜500%', height: '絶対高さ制限なし', note: '大規模店舗も可' },
+  '準住居地域':       { name: '準住居地域',       bcr: '50〜80%', far: '100〜500%', height: '絶対高さ制限なし', note: '自動車関連施設も可' },
+  '近隣商業地域':     { name: '近隣商業地域',     bcr: '60〜80%', far: '100〜500%', height: '絶対高さ制限なし', note: '日用品店舗中心。風俗営業は一部制限' },
+  '商業地域':         { name: '商業地域',         bcr: '80%',     far: '200〜1300%',height: '絶対高さ制限なし', note: 'ほぼすべての用途が可。高容積率エリア' },
+  '準工業地域':       { name: '準工業地域',       bcr: '50〜80%', far: '100〜500%', height: '絶対高さ制限なし', note: '工場・住宅・商業が混在' },
+  '工業地域':         { name: '工業地域',         bcr: '50〜80%', far: '100〜400%', height: '絶対高さ制限なし', note: '住宅は建てられるが学校・病院は不可' },
+  '工業専用地域':     { name: '工業専用地域',     bcr: '30〜70%', far: '100〜400%', height: '絶対高さ制限なし', note: '住宅・学校・病院・店舗は建てられません' },
+  '田園住居地域':     { name: '田園住居地域',     bcr: '30〜60%', far: '50〜200%',  height: '10m または 12m',   note: '農地と低層住宅の共存エリア' },
+};
+
+const BOKEN = {
+  '1': { name: '防火地域', note: '耐火建築物が原則必要。外壁・屋根に厳しい制限', badge: 'badge-danger' },
+  '2': { name: '準防火地域', note: '準耐火建築物が原則必要。木造は一部制限あり', badge: 'badge-warn' },
+  '3': { name: '法22条区域', note: '屋根を不燃材料にする必要があります', badge: 'badge-warn' },
+};
+
+// =============================================
+//  ユーティリティ
+// =============================================
+function setSample(addr) {
+  document.getElementById('addressInput').value = addr;
+  doSearch();
+}
+
+function setLoading(msg) {
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('loadingEl').classList.add('show');
+  document.getElementById('loadingMsg').textContent = msg;
+  document.getElementById('resultsEl').classList.remove('show');
+  hideError();
+}
+
+function hideLoading() {
+  document.getElementById('loadingEl').classList.remove('show');
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBox');
+  el.textContent = '⚠ ' + msg;
+  el.classList.add('show');
+}
+
+function hideError() {
+  document.getElementById('errorBox').classList.remove('show');
+}
+
+function item(label, value, note) {
+  return `<li>
+    <span class="bullet"></span>
+    <div class="item-body">
+      ${label ? `<div class="item-label">${label}</div>` : ''}
+      <div class="item-value">${value}</div>
+      ${note ? `<div class="item-note">${note}</div>` : ''}
+    </div>
+  </li>`;
+}
+
+function linkItem(icon, label, sub, url) {
+  return `<li><a href="${url}" target="_blank" rel="noopener">
+    <span class="link-icon">${icon}</span>
+    <div class="link-text">
+      ${label}
+      ${sub ? `<div class="link-sub">${sub}</div>` : ''}
+    </div>
+    <span class="arrow">›</span>
+  </a></li>`;
+}
+
+// =============================================
+//  住所 → 緯度経度（国土地理院API）
+// =============================================
+async function geocode(address) {
+  const url = 'https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(address);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('住所検索サーバーに接続できませんでした');
+  const data = await res.json();
+  if (!data || data.length === 0) throw new Error('住所が見つかりませんでした。都道府県から入力してみてください');
+  const [lng, lat] = data[0].geometry.coordinates;
+  return { lat, lng, display: data[0].properties.title };
+}
+
+// =============================================
+//  緯度経度 → 都道府県・市区町村（国土地理院逆ジオコーディング）
+// =============================================
+async function reverseGeocode(lat, lng) {
+  const url = `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lon=${lng}&lat=${lat}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return { pref: '', city: '' };
+    const data = await res.json();
+    const r = data.results;
+    return { pref: r?.prefecture || '', city: r?.city || '', muniCd: r?.muniCd || '' };
+  } catch { return { pref: '', city: '' }; }
+}
+
+// =============================================
+//  Cloudflare Workers 経由でAPIを呼ぶ
+//  ↓ デプロイしたWorkerのURLに書き換えてください
+// =============================================
+const WORKER_URL = 'https://misty-wildflower-200c.einfaud.workers.dev';  // ← ここを書き換え
+
+function tileXY(lat, lng, z) {
+  const x = Math.floor((lng + 180) / 360 * Math.pow(2, z));
+  const latRad = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * Math.pow(2, z));
+  return { x, y };
+}
+
+async function fetchViaWorker(apiPath, lat, lng) {
+  const z = 15;
+  const { x, y } = tileXY(lat, lng, z);
+  const target = `https://www.reinfolib.mlit.go.jp/ex-api/external/${apiPath}?response_format=geojson&z=${z}&x=${x}&y=${y}`;
+  console.log(`[API呼び出し] apiPath=${apiPath}, z=${z}, x=${x}, y=${y}`);
+  console.log(`[対象URL] ${target}`);
+  const res = await fetch(`${WORKER_URL}?url=${encodeURIComponent(target)}`);
+  if (!res.ok) throw new Error('Worker応答エラー: ' + res.status);
+  const data = await res.json();
+  if (data?.statusCode === 404) return null; // ★追加：データなしはnullで返す
+  return data;
+}
+
+async function fetchZoning(lat, lng) {
+  try {
+    return await fetchViaWorker('XKT002', lat, lng);
+  } catch(e) {
+    console.error('fetchZoning失敗:', e);
+    return null;
+  }
+}
+
+async function fetchFireZone(lat, lng) {
+  try {
+    const result = await fetchViaWorker('XKT012', lat, lng);
+    console.log('fetchFireZone result:', result);  // ★追加
+    return result;
+  } catch(e) {
+    console.error('fetchFireZone失敗:', e);
+    return null;
+  }
+}
+
+
+// GeoJSON内のポイント判定
+function pointInPolygon(pt, ring) {
+  let inside = false;
+  const [px, py] = pt;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (((yi > py) !== (yj > py)) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function findFeatureAt(geojson, lat, lng) {
+  if (!geojson?.features?.length) return null;
+  const pt = [lng, lat];
+  for (const f of geojson.features) {
+    const g = f.geometry;
+    if (!g) continue;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const poly of polys) {
+      if (pointInPolygon(pt, poly[0])) return f;
+    }
+  }
+  return null;
+}
+
+// =============================================
+//  メイン描画
+// =============================================
+function renderZoning(zoningGeo, fireGeo, lat, lng) {
+  // --- 用途地域 ---
+  const zoningList = document.getElementById('listZoning');
+  const badgeZoning = document.getElementById('badgeZoning');
+  const limitsEl = document.getElementById('listLimits');
+  const badgeLimits = document.getElementById('badgeLimits');
+
+  if (WORKER_URL.includes('あなたの')) {
+    // Worker URL未設定の場合のガイド表示
+    zoningList.innerHTML =
+      item('取得方法', '国土交通省 不動産情報ライブラリAPIキーを取得してください', 'https://www.reinfolib.mlit.go.jp/api/request/ から無料で申請できます') +
+      item('設定方法', 'index.html の WORKER_URL にCloudflare WorkerのURLを入力してください', '');
+    badgeZoning.textContent = 'Worker未設定';
+    badgeZoning.className = 'badge badge-warn';
+
+    limitsEl.innerHTML =
+      item('設定方法', 'index.html の WORKER_URL にCloudflare WorkerのURLを入力してください', '') +
+      item('建蔽率', 'Worker設定後に自動表示されます', '') +
+      item('容積率', 'Worker設定後に自動表示されます', '');
+    badgeLimits.textContent = 'Worker未設定';
+    badgeLimits.className = 'badge badge-warn';
+  } else {
+    const feat = findFeatureAt(zoningGeo, lat, lng);
+    const props = feat?.properties || {};
+    const code = props.use_area_ja || props.use_area || props.youto || props.A29_004 || '';
+    const y = YOUTO[code];
+
+    if (y) {
+      zoningList.innerHTML =
+        item('用途地域', y.name, y.note);
+      limitsEl.innerHTML =
+        item('建蔽率（目安）', y.bcr, '自治体・地区により異なります') +
+        item('容積率（目安）', y.far, '前面道路幅員による制限もあります') +
+        item('高さ制限（目安）', y.height, '') +
+        item('道路斜線', '前面道路幅員×規定倍率以下', '用途地域により倍率が変わります') +
+        item('日影規制', '中高層建築に適用あり', '冬至日において一定時間以上の日影を作ってはいけません') +
+        item('北側斜線', y.name.includes('低層') || y.name.includes('田園') ? '適用あり' : '住居系地域は要確認', '');
+      badgeZoning.textContent = y.name; badgeZoning.className = 'badge badge-ok';
+      badgeLimits.textContent = '取得完了'; badgeLimits.className = 'badge badge-ok';
+    } else {
+      zoningList.innerHTML = item('用途地域', '市街化調整区域 または 都市計画区域外の可能性あり', '原則として建築には開発許可が必要です');
+      limitsEl.innerHTML = item('', '自治体の都市計画課にお問い合わせください', '');
+      badgeZoning.textContent = '要確認'; badgeZoning.className = 'badge badge-warn';
+    }
+  }
+
+  // --- 防火・準防火地域 ---
+  const hazardList = document.getElementById('listHazard');
+  let html = '';
+
+  if (!WORKER_URL.includes('あなたの') && fireGeo) {
+    const ff = findFeatureAt(fireGeo, lat, lng);
+    console.log('fireGeo', fireGeo);          // ★追加
+    console.log('fireFeature', ff);           // ★追加
+    console.log('fireProps', ff?.properties); // ★追加
+    const fcode = ff?.properties?.boken || ff?.properties?.A30b_004 || '';
+    const bk = BOKEN[fcode];
+    if (bk) {
+      html += item('防火・準防火地域', bk.name, bk.note);
+      document.getElementById('badgeHazard').textContent = bk.name;
+      document.getElementById('badgeHazard').className = 'badge ' + bk.badge;
+    } else {
+      html += item('防火・準防火地域', '指定なし（法22条区域の可能性あり）', '自治体の建築指導課で確認してください');
+    }
+  } else {
+    html += item('防火・準防火地域', 'ハザードマップポータルまたは自治体サイトで確認', 'APIキー取得後に自動表示されます');
+  }
+
+  html += item('洪水浸水想定区域', '下のリンクから確認してください', '河川近くは特に要確認');
+  html += item('土砂災害警戒区域', '下のリンクから確認してください', '傾斜地・山沿いは要確認');
+  html += item('液状化リスク', '地盤サポートマップで確認', '元田んぼ・埋立地は注意');
+  html += item('地盤強度', '地盤サポートマップで確認', '軟弱地盤は改良工事が必要になる場合あり（＋50〜200万円）');
+  hazardList.innerHTML = html;
+
+
+}
+
+function renderLinks(lat, lng, pref, city) {
+  const el = document.getElementById('listLinks');
+  const latF = lat.toFixed(5), lngF = lng.toFixed(5);
+  const prefEnc = encodeURIComponent(pref);
+  const cityEnc = encodeURIComponent(city);
+
+  el.innerHTML =
+    linkItem('🗾', '不動産情報ライブラリ', '用途地域・地価・都市計画情報（国土交通省）',
+      `https://www.reinfolib.mlit.go.jp/?lat=${latF}&lng=${lngF}&z=16`) +
+    linkItem('🌊', 'ハザードマップポータル', '洪水・土砂・津波・高潮リスク（国土交通省）',
+      `https://disaportal.gsi.go.jp/maps/?ll=${latF},${lngF}&z=16&base=pale&vs=t2t3t4t5t6`) +
+    linkItem('🏔', '地盤サポートマップ', '地盤強度・液状化・活断層（ジャパンホームシールド）',
+      `https://sumaken.j-shield.co.jp/supportmap/?lat=${latF}&lng=${lngF}`) +
+    linkItem('📋', '地盤カルテ（無料レポート）', '住所入力で5項目の地盤リスクをメール送付（地盤ネット）',
+      'https://jibannet.co.jp/karte/') +
+    linkItem('🏛', `${pref}の建築基準法施行条例`, '都道府県の建築条例を確認',
+      `https://www.nga.gr.jp/pref_info/ruletop.html`) +
+    linkItem('📖', 'e-Gov 法令検索', '建築基準法・消防法の条文（デジタル庁）',
+      'https://laws.e-gov.go.jp/search?keyword=%E5%BB%BA%E7%AF%89%E5%9F%BA%E6%BA%96%E6%B3%95') +
+    linkItem('🔏', '登記情報提供サービス', '所有者・権利関係・地積（法務省）141円〜',
+      'https://www1.touki.or.jp/');
+}
+
+// =============================================
+//  ② 敷地面積 → 建物規模概算
+// =============================================
+function renderAreaCalc(y, siteArea) {
+  if (!y || !siteArea || siteArea <= 0) return;
+  const card = document.getElementById('areaCalcCard');
+  const list = document.getElementById('listAreaCalc');
+  const bcrMax = parseFloat(y.bcr) || 60;
+  const farMax = parseFloat(y.far) || 200;
+  const maxBuildArea = (siteArea * bcrMax / 100).toFixed(1);
+  const maxTotalArea  = (siteArea * farMax / 100).toFixed(1);
+  // 建蔽率・容積率の範囲から最小・最大を取る
+  const bcrParts = y.bcr.replace('%','').split('〜');
+  const farParts = y.far.replace('%','').split('〜');
+  const bcrMin = parseFloat(bcrParts[0]);
+  const bcrMaxV = parseFloat(bcrParts[bcrParts.length-1]);
+  const farMin = parseFloat(farParts[0]);
+  const farMaxV = parseFloat(farParts[farParts.length-1]);
+  const minBuild = (siteArea * bcrMin / 100).toFixed(1);
+  const maxBuild = (siteArea * bcrMaxV / 100).toFixed(1);
+  const minTotal = (siteArea * farMin / 100).toFixed(1);
+  const maxTotal = (siteArea * farMaxV / 100).toFixed(1);
+  list.innerHTML =
+    item('入力敷地面積', `${siteArea} ㎡`, '') +
+    item('最大建築面積（建蔽率より）', bcrParts.length > 1 ? `${minBuild}〜${maxBuild} ㎡` : `${maxBuild} ㎡`, `建蔽率 ${y.bcr} の場合`) +
+    item('最大延べ床面積（容積率より）', farParts.length > 1 ? `${minTotal}〜${maxTotal} ㎡` : `${maxTotal} ㎡`, `容積率 ${y.far} の場合（前面道路幅員による制限あり）`) +
+    item('注意', '実際の数値は自治体・地区計画・前面道路幅員により異なります', '建築確認申請前に必ず確認してください');
+  card.style.display = 'block';
+}
+
+// =============================================
+//  ③ 接道・区域区分
+// =============================================
+function renderRoad(props) {
+  const card = document.getElementById('roadCard');
+  const list = document.getElementById('listRoad');
+  // XKT002レスポンスから取れる情報を活用
+  const cityArea = props.city_area_ja || props.city_area || '';
+  const notice   = props.notice_number_s || '';
+  list.innerHTML =
+    item('接道義務', '幅員4m以上の建築基準法上の道路に2m以上接すること', '4m未満の道路はセットバックが必要（2項道路）') +
+    item('道路種別の確認', '建築基準法42条の道路種別を自治体窓口で確認', '位置指定道路・みなし道路の場合は特別な手続きが必要') +
+    item('区域区分', cityArea || '自治体の都市計画図で確認', cityArea ? '' : '市街化区域・市街化調整区域・非線引き区域により建築可否が変わります') +
+    item('セットバック', '前面道路の幅員が4m未満の場合', '道路中心線から2mの位置まで敷地を後退させる必要があります');
+  card.style.display = 'block';
+}
+
+// =============================================
+//  ④ 埋蔵文化財・崖条例など重要事項
+// =============================================
+function renderExtra(cityName, prefecture) {
+  const card = document.getElementById('extraCard');
+  const list = document.getElementById('listExtra');
+  const mapUrl = `https://www.google.com/search?q=${encodeURIComponent(prefecture + cityName + ' 埋蔵文化財包蔵地 確認')}`;
+  const gakeUrl = `https://www.google.com/search?q=${encodeURIComponent(prefecture + ' がけ条例 建築基準条例')}`;
+  list.innerHTML =
+    item('埋蔵文化財包蔵地', '着工前に都道府県教育委員会への届出が必要な場合あり',
+      '工事着手60日前までに届出義務。発掘調査が命じられると工事が数ヶ月〜数年停止するリスクあり') +
+    `<li><span class="bullet"></span><div class="item-body"><div class="item-label">埋蔵文化財の確認先</div>
+      <div class="item-value"><a href="${mapUrl}" target="_blank" rel="noopener" style="color:var(--accent)">${prefecture}${cityName} 埋蔵文化財包蔵地を検索 →</a></div>
+      <div class="item-note">各都道府県・市区町村の教育委員会に問い合わせてください</div></div></li>` +
+    item('崖条例（がけ条例）', `${prefecture}建築基準条例による規制あり`,
+      '高さ2mを超える崖に近接する場合、がけの高さの2倍以上の距離を確保または擁壁が必要') +
+    `<li><span class="bullet"></span><div class="item-body"><div class="item-label">崖条例の確認先</div>
+      <div class="item-value"><a href="${gakeUrl}" target="_blank" rel="noopener" style="color:var(--accent)">${prefecture}のがけ条例を検索 →</a></div>
+      <div class="item-note">都道府県により規制内容が異なります。傾斜地・擁壁がある場合は必ず確認してください</div></div></li>` +
+    item('日影規制の詳細数値', '中高層建築物（軒高7m超または3階以上）に適用',
+      '測定面1.5m・冬至日の連続日影時間：住居系は4h/2.5h、商業・工業系は規制対象外が多い（自治体確認要）');
+  card.style.display = 'block';
+}
+
+// =============================================
+//  自治体独自規制をGemini AIで検索
+// =============================================
+async function fetchCityRegulation(cityName, prefecture) {
+  const prompt = `${prefecture}${cityName}の建築規制について、以下の項目をGoogle検索で調査して簡潔にまとめてください。
+
+【調査項目】
+1. 防火地域・準防火地域の指定状況（どのエリアが該当するか）
+2. 建築協定・地区計画の有無と主な内容
+3. 独自の建築条例・規制（高さ制限、壁面後退、景観条例、中高層条例など）
+4. 崖条例（がけ条例）の具体的な規制内容
+5. 埋蔵文化財包蔵地の確認窓口・連絡先
+6. 建築指導課の窓口URL
+
+建築士向けに箇条書きで簡潔に。見つからない項目は「要確認」と記載してください。回答は日本語で。`;
+
+  const res = await fetch(`${WORKER_URL}/ai`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }]
+    })
+  });
+  if (!res.ok) throw new Error('AI応答エラー: ' + res.status);
+  const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts
+    ?.filter(p => p.text)
+    ?.map(p => p.text)
+    ?.join('\n') || '情報を取得できませんでした';
+  return text;
+}
+
+// =============================================
+//  AIテキストを見やすく整形して表示
+// =============================================
+function formatAIText(text) {
+  const lines = text.split('\n');
+  let html = '';
+  let inList = false;
+
+  for (let line of lines) {
+    line = line.trim();
+    if (!line) {
+      if (inList) { html += '</ul>'; inList = false; }
+      continue;
+    }
+
+    // **太字** をタグに変換
+    line = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // *斜体* をタグに変換
+    line = line.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    // URLをリンクに変換
+    line = line.replace(/(https?:\/\/[^\s）)]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all">$1</a>');
+
+    // ## 見出し
+    if (/^##\s+(.+)/.test(line)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<div style="font-size:13px;font-weight:700;color:var(--text);margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${line.replace(/^##\s+/, '')}</div>`;
+
+    // # 見出し または 数字.見出し（例：1. 防火地域）
+    } else if (/^#\s+(.+)/.test(line) || /^\d+\.\s+\*\*/.test(line) || /^\d+\.\s+[^\s]/.test(line) && line.length < 40) {
+      if (inList) { html += '</ul>'; inList = false; }
+      const title = line.replace(/^#+\s+/, '').replace(/^\d+\.\s+/, '');
+      html += `<div style="font-size:13px;font-weight:700;color:var(--accent);margin:14px 0 4px">● ${title}</div>`;
+
+    // 箇条書き（-, *, ・）
+    } else if (/^[-*・]\s+/.test(line) || /^\s*[-*・]\s+/.test(line)) {
+      if (!inList) { html += '<ul style="list-style:none;margin:0;padding:0">'; inList = true; }
+      const content = line.replace(/^[-*・]\s+/, '');
+      html += `<li style="display:flex;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid var(--border);line-height:1.6">
+        <span style="color:var(--accent);flex-shrink:0;margin-top:2px">•</span>
+        <span>${content}</span>
+      </li>`;
+
+    // 数字付き箇条書き（1. 2. など）
+    } else if (/^\d+\.\s+.{5,}/.test(line)) {
+      if (!inList) { html += '<ul style="list-style:none;margin:0;padding:0">'; inList = true; }
+      const content = line.replace(/^\d+\.\s+/, '');
+      html += `<li style="display:flex;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid var(--border);line-height:1.6">
+        <span style="color:var(--accent);flex-shrink:0;margin-top:2px">•</span>
+        <span>${content}</span>
+      </li>`;
+
+    // 通常テキスト
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<p style="font-size:13px;line-height:1.7;margin:6px 0;color:var(--text)">${line}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  return html || '<p style="color:var(--muted)">情報を取得できませんでした</p>';
+}
+
+// =============================================
+//  メイン処理
+// =============================================
+async function doSearch() {
+  clearDebug();
+  const addr = document.getElementById('addressInput').value.trim();
+  if (!addr) { showError('住所を入力してください'); return; }
+
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true;
+  hideError();
+  setLoading('住所を検索中...');
+
+  try {
+    // 1. ジオコーディング
+    const { lat, lng, display } = await geocode(addr);
+    document.getElementById('resolvedName').textContent = display;
+    document.getElementById('resolvedCoord').textContent = `緯度 ${lat.toFixed(5)}  経度 ${lng.toFixed(5)}`;
+
+    // 2. 逆ジオコーディングで都道府県・市区町村取得
+    document.getElementById('loadingMsg').textContent = '位置情報を解析中...';
+    const { pref, city } = await reverseGeocode(lat, lng);
+
+    // 3. 用途地域・防火地域取得（APIキーがある場合）
+    document.getElementById('loadingMsg').textContent = '法規制情報を取得中...';
+    const [zoningGeo, fireGeo] = await Promise.all([
+      fetchZoning(lat, lng),
+      fetchFireZone(lat, lng)
+    ]);
+
+    // 4. 描画
+    renderZoning(zoningGeo, fireGeo, lat, lng);
+    renderLinks(lat, lng, pref || addr.slice(0, 4), city || '');
+
+    // 5. 新カード描画
+    const zoningFeat = findFeatureAt(zoningGeo, lat, lng);
+    const zoningProps = zoningFeat?.properties || {};
+    const aiCity = zoningProps.city_name || city || '';
+    const aiPref = zoningProps.prefecture || pref || '';
+    const code = zoningProps.use_area_ja || '';
+    const y = YOUTO[code];
+
+    // ② 敷地面積計算
+    const siteArea = parseFloat(document.getElementById('siteArea').value);
+    renderAreaCalc(y, siteArea);
+
+    // ③ 接道・区域区分
+    renderRoad(zoningProps);
+
+    // ④ 埋蔵文化財・崖条例
+    if (aiCity && aiPref) renderExtra(aiCity, aiPref);
+
+    // ⑤ 自治体独自規制をAIで検索
+    if (aiCity && aiPref) {
+      const card = document.getElementById('cityRegCard');
+      const body = document.getElementById('cityRegBody');
+      card.style.display = 'block';
+      body.innerHTML = '<p style="color:var(--muted)">🔍 自治体情報をAIで検索中...（10〜20秒かかります）</p>';
+      fetchCityRegulation(aiCity, aiPref).then(text => {
+        body.innerHTML = formatAIText(text);
+      }).catch(() => {
+        body.innerHTML = '<p style="color:var(--muted)">情報を取得できませんでした</p>';
+      });
+    }
+
+    // 結果表示
+    hideLoading();
+    document.getElementById('resultsEl').classList.add('show');
+
+  } catch (e) {
+    hideLoading();
+    showError(e.message || '情報の取得に失敗しました。しばらくしてから再度お試しください。');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Enterキー対応
+document.getElementById('addressInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+});
+
+// =============================================
+//  デバッグ表示
+// =============================================
+function showDebug(msg) {
+  let el = document.getElementById('debugBox');
+  if (!el) {
+    el = document.createElement('pre');
+    el.id = 'debugBox';
+    el.style.cssText = 'background:#1a1a2e;color:#7fff7f;font-size:11px;padding:12px;border-radius:8px;margin:12px 0;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow-y:auto;';
+    document.querySelector('.main').prepend(el);
+  }
+  el.textContent += msg + '\n\n---\n\n';
+}
+function clearDebug() {
+  const el = document.getElementById('debugBox');
+  if (el) el.textContent = '';
+}
+
+</script>
+
+</body></html>
